@@ -70,7 +70,7 @@ type Props = {
 };
 
 export default function SkillStudioApp({ skills }: Props) {
-  const [lang, setLang] = useState<Lang>("id");
+  const [lang, setLang] = useState<Lang>("en");
   const [selectedNodeId, setSelectedNodeId] = useState<string>(HIERARCHY_NODES[0].id);
   const [activeSkillId, setActiveSkillId] = useState<string>(skills[0]?.id ?? "");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -119,9 +119,7 @@ export default function SkillStudioApp({ skills }: Props) {
             </div>
             <div>
               <p className="text-sm font-bold tracking-tight text-yellow-400">{t.navTitle}</p>
-              <p className="text-[11px] text-neutral-400">
-                MCP Architect • Luau const/local • Remote Security
-              </p>
+              <p className="text-[11px] text-neutral-400">{t.navSubtitle}</p>
             </div>
           </div>
 
@@ -146,13 +144,22 @@ export default function SkillStudioApp({ skills }: Props) {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setLang(lang === "id" ? "en" : "id")}
+              onClick={() => setLang(lang === "en" ? "id" : "en")}
               className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-xs font-medium text-white transition hover:border-yellow-400 hover:text-yellow-400"
               aria-label="Switch language"
             >
               <Languages className="h-3.5 w-3.5 text-yellow-400" />
-              <span>{lang === "id" ? "ID / EN" : "EN / ID"}</span>
+              <span>{lang === "en" ? "EN / ID" : "ID / EN"}</span>
             </button>
+            <a
+              href="https://github.com/wakgenk2002-rgb/roblox-dev-skills"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-xs font-medium text-white transition hover:border-yellow-400 hover:text-yellow-400"
+            >
+              <Github className="h-3.5 w-3.5 text-yellow-400" />
+              <span className="hidden sm:inline">GitHub</span>
+            </a>
           </div>
         </div>
       </header>
@@ -251,13 +258,13 @@ export default function SkillStudioApp({ skills }: Props) {
         </div>
       </section>
 
-      {/* Skill Catalog & English Explanations */}
+      {/* Skill Catalog & Explanations */}
       <section id="overview" className="border-b border-neutral-800 bg-neutral-950">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
           <div className="max-w-2xl">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
               <BookOpen className="h-4 w-4 text-yellow-400" />
-              <span>English Documentation</span>
+              <span>{t.overviewSectionTag}</span>
             </div>
             <h2 className="mt-2 text-2xl font-bold text-yellow-400 sm:text-3xl">
               {t.overviewTitle}
@@ -275,17 +282,17 @@ export default function SkillStudioApp({ skills }: Props) {
                   <div className="flex items-center justify-between gap-2">
                     <code className="text-xs text-neutral-400">{card.folder}</code>
                     <span className="rounded-full border border-neutral-700 bg-neutral-950 px-2.5 py-0.5 text-[11px] font-medium text-white">
-                      {card.tag}
+                      {card.tag[lang]}
                     </span>
                   </div>
                   <h3 className="mt-3 text-xl font-bold text-yellow-400">{card.title}</h3>
                   <p className="mt-3 text-sm leading-relaxed text-neutral-200">
-                    {card.englishExplanation}
+                    {card.explanation[lang]}
                   </p>
                 </div>
 
                 <ul className="mt-5 space-y-2 border-t border-neutral-800 pt-4 text-xs text-neutral-300">
-                  {card.keyRules.map((rule) => (
+                  {card.keyRules[lang].map((rule) => (
                     <li key={rule} className="flex items-start gap-2">
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-yellow-400" />
                       <span>{rule}</span>
@@ -303,7 +310,7 @@ export default function SkillStudioApp({ skills }: Props) {
         <div className="max-w-2xl">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
             <FolderTree className="h-4 w-4 text-yellow-400" />
-            <span>DataModel</span>
+            <span>{t.archSectionTag}</span>
           </div>
           <h2 className="mt-2 text-2xl font-bold text-yellow-400 sm:text-3xl">{t.archTitle}</h2>
           <p className="mt-2 text-sm text-neutral-400 sm:text-base">{t.archSubtitle}</p>
@@ -328,7 +335,7 @@ export default function SkillStudioApp({ skills }: Props) {
                     {node.label}
                   </code>
                   <span className="shrink-0 rounded-full border border-neutral-700 bg-black px-2.5 py-0.5 text-[11px] font-medium text-neutral-200">
-                    {node.badge}
+                    {node.badge[lang]}
                   </span>
                 </button>
               );
@@ -339,7 +346,7 @@ export default function SkillStudioApp({ skills }: Props) {
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="rounded-full border border-neutral-700 bg-black px-2.5 py-0.5 text-xs font-medium text-white">
-                  {selectedNode.badge}
+                  {selectedNode.badge[lang]}
                 </span>
                 <code className="text-xs text-neutral-400">{selectedNode.path}</code>
               </div>
@@ -351,18 +358,14 @@ export default function SkillStudioApp({ skills }: Props) {
 
               <div className="mt-5 rounded-xl border border-neutral-800 bg-black p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-yellow-400">
-                  {lang === "id" ? "Aturan AI" : "AI Rule"}
+                  {t.aiRuleLabel}
                 </p>
                 <p className="mt-1.5 text-sm text-neutral-200">{selectedNode.rule[lang]}</p>
               </div>
             </div>
 
             <div className="mt-6 rounded-xl border border-neutral-800 bg-black p-4 text-xs text-neutral-300">
-              <p className="font-bold text-yellow-400">
-                {lang === "id"
-                  ? "Sinkronisasi UI Langsung di Controllers"
-                  : "Direct 1-to-1 Controllers Pairing"}
-              </p>
+              <p className="font-bold text-yellow-400">{t.pairingTitle}</p>
               <p className="mt-1 font-mono text-[11px] text-neutral-200">
                 StarterGui.HUD.Frames.Center.Shop ↔ ReplicatedStorage.Controllers.ShopController
               </p>
@@ -380,7 +383,7 @@ export default function SkillStudioApp({ skills }: Props) {
           <div className="max-w-2xl">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
               <ShieldCheck className="h-4 w-4 text-yellow-400" />
-              <span>Asset &amp; Remote Security</span>
+              <span>{t.securitySectionTag}</span>
             </div>
             <h2 className="mt-2 text-2xl font-bold text-yellow-400 sm:text-3xl">
               {t.securityTitle}
@@ -396,7 +399,7 @@ export default function SkillStudioApp({ skills }: Props) {
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-bold text-yellow-400">
-                    STEP {item.step}
+                    {t.secStepPrefix} {item.step}
                   </span>
                   <Lock className="h-4 w-4 text-neutral-400" />
                 </div>
@@ -415,7 +418,7 @@ export default function SkillStudioApp({ skills }: Props) {
         <div className="max-w-2xl">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
             <Code2 className="h-4 w-4 text-yellow-400" />
-            <span>Modern Luau</span>
+            <span>{t.luauSectionTag}</span>
           </div>
           <h2 className="mt-2 text-2xl font-bold text-yellow-400 sm:text-3xl">{t.luauTitle}</h2>
           <p className="mt-2 text-sm text-neutral-300 sm:text-base">{t.luauSubtitle}</p>
@@ -514,9 +517,9 @@ export default function SkillStudioApp({ skills }: Props) {
             <div className="mt-4 overflow-hidden rounded-2xl border border-neutral-800 bg-black">
               <div className="border-b border-neutral-800 bg-neutral-950 px-4 py-3">
                 <p className="text-xs font-bold uppercase tracking-wider text-yellow-400">
-                  English Summary
+                  {t.summaryLabel}
                 </p>
-                <p className="mt-1 text-sm text-neutral-200">{activeSkill.englishSummary}</p>
+                <p className="mt-1 text-sm text-neutral-200">{activeSkill.summary[lang]}</p>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 px-4 py-3">
                 <code className="text-xs text-neutral-400">{activeSkill.installPath}</code>
@@ -534,7 +537,7 @@ export default function SkillStudioApp({ skills }: Props) {
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5" />
-                        <span>{t.copyBtn}</span>
+                        <span>{t.copyMarkdownBtn}</span>
                       </>
                     )}
                   </button>
@@ -566,7 +569,7 @@ export default function SkillStudioApp({ skills }: Props) {
             </p>
             <p className="mt-1 text-xs text-neutral-400">{t.deployText}</p>
           </div>
-          <p className="text-xs text-neutral-500">MIT License • Roblox Studio MCP Public Skill Hub</p>
+          <p className="text-xs text-neutral-500">{t.footerLicense}</p>
         </div>
       </footer>
     </div>

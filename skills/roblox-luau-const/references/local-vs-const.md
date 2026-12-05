@@ -1,37 +1,36 @@
-# `local` vs `const` Deep Dive (EN / ID)
+# `local` vs `const` Deep Dive
 
-## Bahasa Indonesia — Pengertian `local` dan `const`
+## 1. What is `const`?
+`const` declares an **immutable local binding** in modern Luau. Once `const NAME = value` is initialized, reassigning `NAME = otherValue` in the same scope throws a compile/type error.
 
-### 1. Apa itu `const`?
-`const` adalah kata kunci deklarasi variabel di Luau modern untuk membuat **binding lokal yang tidak dapat di-assign ulang (immutable binding)**.
-- Setelah `const NAMA = nilai` dibuat, kamu **tidak bisa** menulis `NAMA = nilaiLain` lagi di scope yang sama.
-- Cocok untuk:
-  - Mengambil service: `const Players = game:GetService("Players")`
-  - Mengimpor module: `const ShopController = require(...)`
-  - Referensi UI / Folder yang tetap: `const HUD = playerGui:WaitForChild("HUD")`
-  - Konstanta & konfigurasi: `const MAX_SLOTS = 20`, `const CONFIG = table.freeze({ ... })`
-  - Fungsi helper: `const function hitungHarga(jumlah: number): number ... end`
+Use `const` for:
+- Engine services: `const Players = game:GetService("Players")`
+- Required modules: `const ShopController = require(...)`
+- Fixed UI / instance references: `const HUD = playerGui:WaitForChild("HUD")`
+- Constants & frozen configs: `const MAX_SLOTS = 20`, `const CONFIG = table.freeze({ ... })`
+- Pure or helper functions: `const function calculateTotal(price: number, qty: number): number ... end`
 
-> **Catatan Penting (`table.freeze`)**: `const` hanya mengunci *variabelnya*, bukan isi tabel di dalamnya. Jika kamu ingin isi tabel juga tidak bisa diubah, wajib gunakan `const DATA = table.freeze({ ... })`.
+> **Important (`table.freeze`)**: `const` locks the *variable binding*, not the contents of a mutable table. Whenever a table's contents must also be read-only, combine `const` with `table.freeze({ ... })`.
 
-### 2. Apa itu `local`?
-`local` adalah kata kunci deklarasi variabel lokal yang **bersifat mutable (nilainya boleh diubah / di-assign ulang)**.
-- Cocok untuk:
-  - Status yang berubah-ubah: `local isOpen: boolean = false`
-  - Penghitung / skor / timer: `local coins: number = 0`, `local cooldown: number = 3`
-  - Variabel yang nilainya diisi nanti atau diganti: `local activeTarget: Model? = nil`
+## 2. What is `local`?
+`local` declares a **mutable local variable** whose value is expected to change during execution.
 
-### 3. Ringkasan Kapan Pakai `const` vs `local`
-- **Tanya diri sendiri:** "Apakah variabel ini perlu di-assign ulang (`x = ...`) nanti?"
-  - **Tidak perlu** -> Gunakan **`const`**.
-  - **Perlu diubah** -> Gunakan **`local`**.
+Use `local` for:
+- Runtime state flags: `local isOpen: boolean = false`
+- Counters, scores, and timers: `local coins: number = 0`, `local cooldown: number = 3`
+- Late-initialized or replaceable handles: `local activeTarget: Model? = nil`
+
+## 3. Quick Decision Rule
+Ask yourself: **"Will this variable ever be reassigned (`x = ...`)?"**
+- **No** -> Use **`const`**.
+- **Yes** -> Use **`local`**.
 
 ---
 
-## English — Rules & Edge Cases
+## 4. Scoping, Narrowing & `pcall` Patterns
 
-### Shadowing & Scopes
-Both `const` and `local` are lexically scoped to the enclosing block (`do ... end`, `if ... then ... end`, `for ... do ... end`, `function ... end`). You can shadow an outer `const` inside a narrower inner block when narrowing an optional value:
+### Shadowing & Optional Narrowing
+Both `const` and `local` are lexically scoped to their enclosing block (`do ... end`, `if ... then ... end`, `for ... do ... end`, `function ... end`). You can create a narrowed `const` binding inside a conditional branch:
 
 ```luau
 --!strict
@@ -59,9 +58,9 @@ const function loadProfile(userId: number): (boolean, any)
 end
 ```
 
-### Checklist Before Finishing Any Luau Script
-1. Every service (`game:GetService(...)`) uses `const`.
+### Pre-Commit Checklist
+1. Every `game:GetService(...)` uses `const`.
 2. Every `require(...)` uses `const`.
 3. Every static config table uses `const` + `table.freeze(...)`.
-4. Every helper function that isn't reassigned uses `const function`.
+4. Every helper function that is never reassigned uses `const function`.
 5. Only genuinely mutable state variables use `local`.
