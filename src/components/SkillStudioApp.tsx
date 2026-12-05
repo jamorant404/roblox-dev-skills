@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   ShieldCheck,
   FolderTree,
@@ -146,6 +147,9 @@ export default function SkillStudioApp({ skills }: Props) {
             <a href="#skills" className="transition-colors duration-200 hover:text-yellow-400">
               {t.navSkills}
             </a>
+            <Link href="/video" className="transition-colors duration-200 hover:text-yellow-400">
+              60s Video
+            </Link>
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
