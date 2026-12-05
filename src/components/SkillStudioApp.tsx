@@ -83,10 +83,10 @@ export default function SkillStudioApp({ skills }: Props) {
 
   const installCommand =
     installTab === "npx"
-      ? "npx skills add <your-github-username>/roblox-dev-skills"
+      ? "npx skills add wakgenk2002-rgb/roblox-dev-skills"
       : installTab === "ps1"
-        ? "irm https://raw.githubusercontent.com/<your-github-username>/roblox-dev-skills/main/scripts/install.ps1 | iex"
-        : "curl -fsSL https://raw.githubusercontent.com/<your-github-username>/roblox-dev-skills/main/scripts/install.sh | bash";
+        ? "irm https://raw.githubusercontent.com/wakgenk2002-rgb/roblox-dev-skills/main/scripts/install.ps1 | iex"
+        : "curl -fsSL https://raw.githubusercontent.com/wakgenk2002-rgb/roblox-dev-skills/main/scripts/install.sh | bash";
 
   const copyText = async (key: string, text: string) => {
     try {
