@@ -41,7 +41,7 @@ type SceneConfig = {
 };
 
 const AUDIO_PLAYBACK_RATE: Record<Lang, number> = {
-  id: 1.08,
+  id: 1.03,
   en: 1.0,
 };
 
@@ -55,7 +55,7 @@ const SCENES: SceneConfig[] = [
   {
     id: 0,
     mascot: "wave",
-    duration: { id: 9.4, en: 8.9 },
+    duration: { id: 9.36, en: 8.9 },
     label: { id: "01 • Masalah", en: "01 • Problem" },
     spoken: {
       id: [
@@ -114,7 +114,7 @@ const SCENES: SceneConfig[] = [
   {
     id: 1,
     mascot: "wave",
-    duration: { id: 10.2, en: 9.5 },
+    duration: { id: 10.52, en: 9.5 },
     label: { id: "02 • Solusi", en: "02 • Solution" },
     spoken: {
       id: [
@@ -171,7 +171,7 @@ const SCENES: SceneConfig[] = [
   {
     id: 2,
     mascot: "teach",
-    duration: { id: 11.1, en: 10.1 },
+    duration: { id: 10.52, en: 10.1 },
     label: { id: "03 • Struktur", en: "03 • Layout" },
     spoken: {
       id: [
@@ -224,7 +224,7 @@ const SCENES: SceneConfig[] = [
   {
     id: 3,
     mascot: "teach",
-    duration: { id: 9.6, en: 9.2 },
+    duration: { id: 9.74, en: 9.2 },
     label: { id: "04 • Luau & Aman", en: "04 • Security" },
     spoken: {
       id: [
@@ -274,7 +274,7 @@ const SCENES: SceneConfig[] = [
   {
     id: 4,
     mascot: "teach",
-    duration: { id: 12.0, en: 10.8 },
+    duration: { id: 11.69, en: 10.8 },
     label: { id: "05 • Cara Pasang", en: "05 • Install" },
     spoken: {
       id: [
@@ -320,7 +320,7 @@ const SCENES: SceneConfig[] = [
   {
     id: 5,
     mascot: "cheer",
-    duration: { id: 7.1, en: 7.6 },
+    duration: { id: 7.74, en: 7.6 },
     label: { id: "06 • Mulai!", en: "06 • Try Now!" },
     spoken: {
       id: [
