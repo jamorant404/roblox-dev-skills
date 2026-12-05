@@ -585,6 +585,9 @@ function renderCanvasFrame({
   const progress = Math.min(1, sceneTime / Math.max(sceneDuration, 0.1));
   const timeGlobal = totalElapsed;
 
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+
   // 1. Pure black base + subtle moving grid
   ctx.fillStyle = "#040405";
   ctx.fillRect(0, 0, w, h);
@@ -616,36 +619,7 @@ function renderCanvasFrame({
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // 3. Top pill badge + timer
-  const padX = isPortrait ? 52 : 68;
-  const topY = isPortrait ? 58 : 48;
-  ctx.font = `700 ${isPortrait ? 26 : 24}px "JetBrains Mono", ui-monospace, monospace`;
-  const pillLabel = scene.label[lang];
-  const pillTextW = ctx.measureText(pillLabel).width;
-  const pillW = pillTextW + 52;
-  const pillH = isPortrait ? 54 : 48;
-
-  ctx.fillStyle = "rgba(15, 15, 18, 0.92)";
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, padX, topY, pillW, pillH, pillH / 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#facc15";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText(pillLabel, padX + 26, topY + pillH / 2 + 1);
-
-  ctx.fillStyle = "rgba(212, 212, 216, 0.85)";
-  ctx.textAlign = "right";
-  ctx.fillText(
-    `${totalElapsed.toFixed(1)}s / ${Math.round(totalDuration)}s`,
-    w - padX,
-    topY + pillH / 2 + 1
-  );
-
-  // 4. Floating topic badges behind/above character (clamped inside safe margins)
+  // 3. Floating topic badges behind/above character (clamped inside safe margins)
   const badges = scene.badges[lang];
   badges.forEach((badge, idx) => {
     const enterT = Math.min(1, Math.max(0, (sceneTime - idx * 0.16) / 0.36));
@@ -804,26 +778,6 @@ function renderCanvasFrame({
 
     ctx.restore();
   }
-
-  // 7. Bottom Progress Bar + Watermark
-  const barY = h - (isPortrait ? 74 : 56);
-  const barW = w - padX * 2;
-  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
-  drawRoundedRect(ctx, padX, barY, barW, 10, 5);
-  ctx.fill();
-
-  ctx.fillStyle = "#facc15";
-  drawRoundedRect(ctx, padX, barY, Math.max(10, barW * totalProgress), 10, 5);
-  ctx.fill();
-
-  ctx.font = `600 ${isPortrait ? 22 : 20}px "JetBrains Mono", monospace`;
-  ctx.fillStyle = "rgba(163, 163, 163, 0.85)";
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-  ctx.fillText("@jamorant404", padX, barY + 32);
-
-  ctx.textAlign = "right";
-  ctx.fillText("roblox-dev-skills.vercel.app", w - padX, barY + 32);
 }
 
 export default function VideoStudioPlayer() {
@@ -1224,16 +1178,18 @@ export default function VideoStudioPlayer() {
 
     const preferredTypes = [
       "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=h264,opus",
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4",
       "video/webm;codecs=vp8,opus",
       "video/webm",
-      "video/mp4",
     ];
     const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || "";
 
     const recorder = new MediaRecorder(combinedStream, {
       ...(mimeType ? { mimeType } : {}),
-      videoBitsPerSecond: 8_000_000,
-      audioBitsPerSecond: 192_000,
+      videoBitsPerSecond: 18_000_000,
+      audioBitsPerSecond: 256_000,
     });
 
     recorder.ondataavailable = (ev) => {
@@ -1477,6 +1433,9 @@ export default function VideoStudioPlayer() {
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Restart</span>
               </button>
+              <span className="ml-1 font-mono text-xs text-neutral-400">
+                {totalElapsed.toFixed(1)}s / {Math.round(totalDuration)}s
+              </span>
             </div>
 
             <div className="flex flex-wrap gap-1.5">
