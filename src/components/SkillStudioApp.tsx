@@ -83,10 +83,10 @@ export default function SkillStudioApp({ skills }: Props) {
 
   const installCommand =
     installTab === "npx"
-      ? "npx skills add wakgenk2002-rgb/roblox-dev-skills"
+      ? "npx skills add jamorant404/roblox-dev-skills"
       : installTab === "ps1"
-        ? "irm https://raw.githubusercontent.com/wakgenk2002-rgb/roblox-dev-skills/main/scripts/install.ps1 | iex"
-        : "curl -fsSL https://raw.githubusercontent.com/wakgenk2002-rgb/roblox-dev-skills/main/scripts/install.sh | bash";
+        ? "irm https://raw.githubusercontent.com/jamorant404/roblox-dev-skills/main/scripts/install.ps1 | iex"
+        : "curl -fsSL https://raw.githubusercontent.com/jamorant404/roblox-dev-skills/main/scripts/install.sh | bash";
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -159,7 +159,7 @@ export default function SkillStudioApp({ skills }: Props) {
               <span>{lang === "en" ? "EN / ID" : "ID / EN"}</span>
             </button>
             <a
-              href="https://github.com/wakgenk2002-rgb/roblox-dev-skills"
+              href="https://github.com/jamorant404/roblox-dev-skills"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-1.5 text-xs font-medium text-white transition-all duration-200 hover:border-yellow-400/70 hover:text-yellow-400 active:scale-95"
@@ -587,12 +587,12 @@ export default function SkillStudioApp({ skills }: Props) {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-neutral-500 sm:flex-row sm:px-6">
           <p>{t.footerText}</p>
           <a
-            href="https://github.com/wakgenk2002-rgb/roblox-dev-skills"
+            href="https://github.com/jamorant404/roblox-dev-skills"
             target="_blank"
             rel="noreferrer"
             className="text-neutral-400 transition-colors hover:text-yellow-400"
           >
-            github.com/wakgenk2002-rgb/roblox-dev-skills
+            github.com/jamorant404/roblox-dev-skills
           </a>
         </div>
       </footer>

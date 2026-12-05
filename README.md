@@ -47,7 +47,7 @@ Protects `RemoteEvent` and `RemoteFunction` endpoints against client exploits:
 
 ### Via `npx skills` (if published on GitHub)
 ```bash
-npx skills add wakgenk2002-rgb/roblox-dev-skills
+npx skills add jamorant404/roblox-dev-skills
 ```
 
 ### Via Included Installers
