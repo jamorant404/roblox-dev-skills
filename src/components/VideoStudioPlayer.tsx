@@ -20,7 +20,7 @@ import {
 
 type Lang = "id" | "en";
 type Aspect = "9:16" | "16:9";
-type MascotPose = "wave" | "teach" | "cheer";
+type MascotPose = "think" | "wave" | "teach" | "cheer";
 
 type CaptionWord = {
   text: string;
@@ -56,6 +56,7 @@ const AUDIO_PLAYBACK_RATE: Record<Lang, number> = {
 };
 
 const MASCOT_PATHS: Record<MascotPose, string> = {
+  think: "/mascot/mascot-think.png",
   wave: "/mascot/mascot-wave.png",
   teach: "/mascot/mascot-teach.png",
   cheer: "/mascot/mascot-cheer.png",
@@ -64,7 +65,7 @@ const MASCOT_PATHS: Record<MascotPose, string> = {
 const SCENES: SceneSpec[] = [
   {
     id: 0,
-    mascot: "wave",
+    mascot: "think",
     duration: { id: 9.36, en: 8.9 },
     label: { id: "01 • MASALAH", en: "01 • PROBLEM" },
     badges: {
@@ -104,7 +105,8 @@ const SCENES: SceneSpec[] = [
           weight: 30,
           lines: [
             [{ text: "DAN SEMUA ASET" }],
-            [{ text: "GAMPANG" }, { text: "DICOLONG EXPLOITER?", highlight: true }],
+            [{ text: "GAMPANG" }, { text: "DICOLONG", highlight: true }],
+            [{ text: "EXPLOITER?", highlight: true }],
           ],
         },
       ],
@@ -177,7 +179,8 @@ const SCENES: SceneSpec[] = [
           weight: 24,
           lines: [
             [{ text: "BIAR AI KERJA" }],
-            [{ text: "SUPER RAPI & TERSTRUKTUR", highlight: true }],
+            [{ text: "SUPER RAPI &", highlight: true }],
+            [{ text: "TERSTRUKTUR", highlight: true }],
           ],
         },
         {
@@ -249,8 +252,9 @@ const SCENES: SceneSpec[] = [
         {
           weight: 28,
           lines: [
-            [{ text: "CONTROLLER UI MASUK" }],
-            [{ text: "REPLICATEDSTORAGE", highlight: true }],
+            [{ text: "CONTROLLER UI" }],
+            [{ text: "DI REPLICATED", highlight: true }],
+            [{ text: "CONTROLLERS", highlight: true }],
           ],
         },
         {
@@ -336,8 +340,8 @@ const SCENES: SceneSpec[] = [
         {
           weight: 24,
           lines: [
-            [{ text: "PLUS" }, { text: "REMOTEVALIDATOR", highlight: true }],
-            [{ text: "BUAT BLOKIR" }, { text: "NAN", highlight: true }],
+            [{ text: "PLUS" }, { text: "REMOTE", highlight: true }],
+            [{ text: "VALIDATOR", highlight: true }, { text: "ANTI" }, { text: "NAN", highlight: true }],
           ],
         },
         {
@@ -641,7 +645,7 @@ function renderCanvasFrame({
     topY + pillH / 2 + 1
   );
 
-  // 4. Floating topic badges behind/above character
+  // 4. Floating topic badges behind/above character (clamped inside safe margins)
   const badges = scene.badges[lang];
   badges.forEach((badge, idx) => {
     const enterT = Math.min(1, Math.max(0, (sceneTime - idx * 0.16) / 0.36));
@@ -649,7 +653,16 @@ function renderCanvasFrame({
     const alpha = easeOutCubic(enterT);
     if (alpha <= 0.01) return;
 
-    const bx = isPortrait ? w * badge.x : w * (0.12 + badge.x * 0.42);
+    ctx.font = `800 ${isPortrait ? 30 : 28}px "Inter", system-ui, sans-serif`;
+    const titleW = ctx.measureText(badge.title).width;
+    ctx.font = `600 ${isPortrait ? 22 : 20}px "JetBrains Mono", monospace`;
+    const subW = badge.subtitle ? ctx.measureText(badge.subtitle).width : 0;
+
+    const cardW = Math.min(w - 96, Math.max(titleW, subW) + 54);
+    const cardH = badge.subtitle ? (isPortrait ? 96 : 88) : isPortrait ? 66 : 62;
+
+    const rawBx = isPortrait ? w * badge.x : w * (0.12 + badge.x * 0.42);
+    const bx = Math.max(cardW / 2 + 44, Math.min(w - cardW / 2 - 44, rawBx));
     const by =
       (isPortrait ? h * badge.y : h * (0.2 + idx * 0.22)) +
       Math.sin(timeGlobal * 2.2 + idx * 1.7) * 8;
@@ -659,14 +672,6 @@ function renderCanvasFrame({
     ctx.translate(bx, by);
     ctx.rotate((badge.rot * Math.PI) / 180);
     ctx.scale(scale, scale);
-
-    ctx.font = `800 ${isPortrait ? 30 : 28}px "Inter", system-ui, sans-serif`;
-    const titleW = ctx.measureText(badge.title).width;
-    ctx.font = `600 ${isPortrait ? 22 : 20}px "JetBrains Mono", monospace`;
-    const subW = badge.subtitle ? ctx.measureText(badge.subtitle).width : 0;
-
-    const cardW = Math.max(titleW, subW) + 54;
-    const cardH = badge.subtitle ? (isPortrait ? 96 : 88) : isPortrait ? 66 : 62;
 
     ctx.fillStyle = "rgba(12, 12, 14, 0.92)";
     ctx.strokeStyle = badge.accent ? "rgba(250, 204, 21, 0.75)" : "rgba(255, 255, 255, 0.18)";
@@ -679,12 +684,12 @@ function renderCanvasFrame({
     ctx.textBaseline = "middle";
     ctx.font = `800 ${isPortrait ? 30 : 28}px "Inter", system-ui, sans-serif`;
     ctx.fillStyle = badge.accent ? "#facc15" : "#ffffff";
-    ctx.fillText(badge.title, 0, badge.subtitle ? -15 : 0);
+    ctx.fillText(badge.title, 0, badge.subtitle ? -15 : 0, cardW - 28);
 
     if (badge.subtitle) {
       ctx.font = `600 ${isPortrait ? 22 : 20}px "JetBrains Mono", monospace`;
       ctx.fillStyle = "#d4d4d8";
-      ctx.fillText(badge.subtitle, 0, 20);
+      ctx.fillText(badge.subtitle, 0, 20, cardW - 28);
     }
 
     ctx.restore();
@@ -740,11 +745,25 @@ function renderCanvasFrame({
 
   if (activeChunk) {
     const popT = Math.min(1, chunkLocalProgress / 0.18);
+    const baseFontSize = isPortrait ? 58 : 54;
+    const maxSafeWidth = isPortrait ? w - 148 : w * 0.52;
+
+    ctx.font = `900 ${baseFontSize}px "Inter", "Segoe UI", system-ui, sans-serif`;
+    const baseSpaceW = baseFontSize * 0.26;
+    let widestLineW = 0;
+    for (const lineWords of activeChunk.lines) {
+      const lw =
+        lineWords.reduce((sum, wd) => sum + ctx.measureText(wd.text).width, 0) +
+        Math.max(0, lineWords.length - 1) * baseSpaceW;
+      if (lw > widestLineW) widestLineW = lw;
+    }
+
+    const fitRatio = widestLineW > maxSafeWidth ? maxSafeWidth / widestLineW : 1;
+    const fontSize = Math.round(baseFontSize * fitRatio);
+    const lineGap = Math.round((isPortrait ? 74 : 68) * Math.max(0.78, fitRatio));
     const chunkScale = 0.9 + 0.1 * easeOutBack(popT);
     const captionX = isPortrait ? w * 0.5 : w * 0.34;
-    const captionY = isPortrait ? h * 0.71 : h * 0.74;
-    const fontSize = isPortrait ? 64 : 58;
-    const lineGap = isPortrait ? 78 : 70;
+    const captionY = isPortrait ? h * 0.72 : h * 0.74;
 
     ctx.save();
     ctx.translate(captionX, captionY);
@@ -756,9 +775,9 @@ function renderCanvasFrame({
     ctx.miterLimit = 2;
 
     const totalLinesH = (activeChunk.lines.length - 1) * lineGap;
+    const spaceW = fontSize * 0.26;
 
     activeChunk.lines.forEach((lineWords, lineIdx) => {
-      const spaceW = fontSize * 0.28;
       const widths = lineWords.map((wd) => ctx.measureText(wd.text).width);
       const totalLineW =
         widths.reduce((a, b) => a + b, 0) + Math.max(0, lineWords.length - 1) * spaceW;
@@ -767,12 +786,11 @@ function renderCanvasFrame({
       const ly = -totalLinesH / 2 + lineIdx * lineGap;
 
       lineWords.forEach((wd, wIdx) => {
-        // Thick crisp dark outline + shadow (no box background!)
         ctx.shadowColor = "rgba(0, 0, 0, 0.95)";
         ctx.shadowBlur = 16;
         ctx.shadowOffsetY = 5;
         ctx.strokeStyle = "#000000";
-        ctx.lineWidth = isPortrait ? 15 : 13;
+        ctx.lineWidth = Math.max(10, Math.round(fontSize * 0.24));
         ctx.strokeText(wd.text, cursorX, ly);
 
         ctx.shadowBlur = 0;
