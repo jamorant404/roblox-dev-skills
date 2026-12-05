@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Play,
@@ -25,26 +25,54 @@ import {
 type Lang = "id" | "en";
 type Aspect = "9:16" | "16:9";
 
-type SceneMeta = {
+type SceneConfig = {
   id: number;
-  start: number;
-  end: number;
+  duration: Record<Lang, number>;
   label: Record<Lang, string>;
 };
 
-const TOTAL_DURATION = 60;
-
-const SCENES: SceneMeta[] = [
-  { id: 0, start: 0, end: 8.5, label: { id: "01 • Masalah", en: "01 • The Problem" } },
-  { id: 1, start: 8.5, end: 18.5, label: { id: "02 • Solusi", en: "02 • The Solution" } },
-  { id: 2, start: 18.5, end: 30, label: { id: "03 • Struktur & Vault", en: "03 • Layout & Vault" } },
-  { id: 3, start: 30, end: 41, label: { id: "04 • Luau & Remote", en: "04 • Luau & Security" } },
-  { id: 4, start: 41, end: 52, label: { id: "05 • Cara Pasang", en: "05 • How to Install" } },
-  { id: 5, start: 52, end: 60, label: { id: "06 • Penutup", en: "06 • Try It Now" } },
+const SCENES: SceneConfig[] = [
+  { id: 0, duration: { id: 8.0, en: 8.0 }, label: { id: "01 • Masalah", en: "01 • The Problem" } },
+  { id: 1, duration: { id: 9.7, en: 9.4 }, label: { id: "02 • Solusi", en: "02 • The Solution" } },
+  { id: 2, duration: { id: 9.8, en: 9.9 }, label: { id: "03 • Struktur", en: "03 • Architecture" } },
+  { id: 3, duration: { id: 9.2, en: 8.3 }, label: { id: "04 • Luau & Aman", en: "04 • Luau & Vault" } },
+  { id: 4, duration: { id: 10.5, en: 9.8 }, label: { id: "05 • Cara Pasang", en: "05 • Install" } },
+  { id: 5, duration: { id: 7.4, en: 7.0 }, label: { id: "06 • Mulai!", en: "06 • Try Now!" } },
 ];
 
 function Highlight({ children }: { children: React.ReactNode }) {
   return <span className="font-extrabold text-yellow-400">{children}</span>;
+}
+
+type WordToken = { text: string; highlight?: boolean };
+
+function KineticHeadline({
+  words,
+  progress,
+  className,
+}: {
+  words: WordToken[];
+  progress: number;
+  className: string;
+}) {
+  return (
+    <h2 className={className}>
+      {words.map((token, idx) => {
+        const threshold = (idx / Math.max(words.length, 1)) * 0.55;
+        const active = progress >= threshold;
+        return (
+          <span
+            key={`${token.text}-${idx}`}
+            className={`mr-1.5 inline-block transition-all duration-300 ease-out ${
+              active ? "translate-y-0 opacity-100 scale-100" : "translate-y-2 opacity-20 scale-95"
+            } ${token.highlight ? "font-extrabold text-yellow-400" : "text-white"}`}
+          >
+            {token.text}
+          </span>
+        );
+      })}
+    </h2>
+  );
 }
 
 export default function VideoStudioPlayer() {
@@ -52,127 +80,154 @@ export default function VideoStudioPlayer() {
   const [aspect, setAspect] = useState<Aspect>("9:16");
   const [playing, setPlaying] = useState<boolean>(false);
   const [muted, setMuted] = useState<boolean>(false);
-  const [elapsed, setElapsed] = useState<number>(0);
+  const [sceneIndex, setSceneIndex] = useState<number>(0);
+  const [sceneTime, setSceneTime] = useState<number>(0);
+  const [finished, setFinished] = useState<boolean>(false);
   const [cleanMode, setCleanMode] = useState<boolean>(false);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const lastPlayedSceneRef = useRef<string | null>(null);
-  const elapsedRef = useRef<number>(0);
-  elapsedRef.current = elapsed;
+  const audioPoolRef = useRef<Record<string, HTMLAudioElement>>({});
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  const currentScene =
-    SCENES.find((s) => elapsed >= s.start && elapsed < s.end) ?? SCENES[SCENES.length - 1];
-  const progressPct = Math.min(100, (elapsed / TOTAL_DURATION) * 100);
+  const currentScene = SCENES[sceneIndex] ?? SCENES[0];
+  const sceneDuration = currentScene.duration[lang];
+  const sceneProgress = Math.min(1, sceneTime / Math.max(sceneDuration, 0.1));
+
+  const totalDuration = SCENES.reduce((acc, s) => acc + s.duration[lang], 0);
+  const elapsedBefore = SCENES.slice(0, sceneIndex).reduce((acc, s) => acc + s.duration[lang], 0);
+  const totalElapsed = Math.min(totalDuration, elapsedBefore + sceneTime);
+  const progressPct = Math.min(100, (totalElapsed / totalDuration) * 100);
   const isPortrait = aspect === "9:16";
 
-  // Animation loop
+  // Preload all 6 MP3 clips for the active language into memory for zero-delay transitions
+  useEffect(() => {
+    SCENES.forEach((s) => {
+      const key = `${s.id}-${lang}`;
+      if (!audioPoolRef.current[key]) {
+        const audio = new Audio(`/audio/scene-${key}.mp3`);
+        audio.preload = "auto";
+        audioPoolRef.current[key] = audio;
+      }
+    });
+  }, [lang]);
+
+  const stopActiveAudio = useCallback(() => {
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause();
+      activeAudioRef.current.onended = null;
+      activeAudioRef.current = null;
+    }
+  }, []);
+
+  const advanceScene = useCallback(() => {
+    setSceneIndex((idx) => {
+      if (idx + 1 >= SCENES.length) {
+        setPlaying(false);
+        setFinished(true);
+        return idx;
+      }
+      setSceneTime(0);
+      return idx + 1;
+    });
+  }, []);
+
+  // High-precision animation clock
   useEffect(() => {
     if (!playing) return;
-    let lastTick = performance.now();
-    let frameId = 0;
+    let last = performance.now();
+    let rafId = 0;
 
     const tick = (now: number) => {
-      const delta = (now - lastTick) / 1000;
-      lastTick = now;
-      setElapsed((prev) => {
-        const next = prev + delta;
-        if (next >= TOTAL_DURATION) {
-          setPlaying(false);
-          return TOTAL_DURATION;
+      const dt = (now - last) / 1000;
+      last = now;
+
+      setSceneTime((prev) => {
+        const next = prev + dt;
+        // When muted or if audio is absent, advance cleanly on exact duration
+        if (muted && next >= sceneDuration) {
+          advanceScene();
+          return 0;
         }
-        return next;
+        return Math.min(next, sceneDuration);
       });
-      frameId = requestAnimationFrame(tick);
+
+      rafId = requestAnimationFrame(tick);
     };
 
-    frameId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frameId);
-  }, [playing]);
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, muted, sceneDuration, advanceScene]);
 
-  // Synchronized neural voiceover playback
+  // Instant audio playback with zero-delay onended transition
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
+    stopActiveAudio();
+    if (!playing || muted) return;
 
-    if (!playing || muted) {
+    const key = `${currentScene.id}-${lang}`;
+    let audio = audioPoolRef.current[key];
+    if (!audio) {
+      audio = new Audio(`/audio/scene-${key}.mp3`);
+      audioPoolRef.current[key] = audio;
+    }
+
+    activeAudioRef.current = audio;
+    audio.currentTime = Math.min(sceneTime, Math.max(0, (audio.duration || sceneDuration) - 0.1));
+    audio.onended = () => {
+      advanceScene();
+    };
+    audio.play().catch(() => {});
+
+    return () => {
       audio.pause();
+      audio.onended = null;
+    };
+  }, [playing, muted, currentScene.id, lang, advanceScene, stopActiveAudio]);
+
+  const restart = useCallback(() => {
+    stopActiveAudio();
+    Object.values(audioPoolRef.current).forEach((a) => {
+      a.currentTime = 0;
+    });
+    setFinished(false);
+    setSceneIndex(0);
+    setSceneTime(0);
+    setPlaying(true);
+  }, [stopActiveAudio]);
+
+  const jumpToScene = (idx: number) => {
+    stopActiveAudio();
+    setFinished(false);
+    setSceneIndex(idx);
+    setSceneTime(0);
+    setPlaying(true);
+  };
+
+  const togglePlay = () => {
+    if (finished) {
+      restart();
       return;
     }
+    setPlaying((p) => !p);
+  };
 
-    const clipKey = `${currentScene.id}-${lang}`;
-    const expectedSrc = `/audio/scene-${clipKey}.mp3`;
-
-    if (lastPlayedSceneRef.current !== clipKey) {
-      lastPlayedSceneRef.current = clipKey;
-      audio.src = expectedSrc;
-      const offsetWithinScene = Math.max(0, elapsedRef.current - currentScene.start);
-      audio.currentTime = offsetWithinScene;
-      audio.play().catch(() => {
-        // Ignore autoplay promise rejection if browser blocks without gesture
-      });
-    } else if (audio.paused && !audio.ended) {
-      audio.play().catch(() => {});
-    }
-  }, [playing, muted, currentScene.id, currentScene.start, lang]);
-
-  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === " " || e.code === "Space") {
         e.preventDefault();
-        setPlaying((p) => !p);
+        togglePlay();
       } else if (e.key.toLowerCase() === "h") {
         setCleanMode((c) => !c);
       } else if (e.key.toLowerCase() === "m") {
         setMuted((m) => !m);
       } else if (e.key.toLowerCase() === "r") {
-        lastPlayedSceneRef.current = null;
-        setElapsed(0);
-        setPlaying(true);
+        restart();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  const jumpToScene = (start: number) => {
-    lastPlayedSceneRef.current = null;
-    setElapsed(start);
-    setPlaying(true);
-  };
-
-  const restart = () => {
-    lastPlayedSceneRef.current = null;
-    setElapsed(0);
-    setPlaying(true);
-  };
-
-  const togglePlay = () => {
-    if (elapsed >= TOTAL_DURATION) {
-      restart();
-      return;
-    }
-    if (!playing && !muted && audioRef.current) {
-      const clipKey = `${currentScene.id}-${lang}`;
-      if (lastPlayedSceneRef.current !== clipKey) {
-        lastPlayedSceneRef.current = clipKey;
-        audioRef.current.src = `/audio/scene-${clipKey}.mp3`;
-        audioRef.current.currentTime = Math.max(0, elapsed - currentScene.start);
-      }
-      audioRef.current.play().catch(() => {});
-    }
-    setPlaying((p) => !p);
-  };
-
-  const switchLang = () => {
-    lastPlayedSceneRef.current = null;
-    setLang((l) => (l === "id" ? "en" : "id"));
-  };
+  });
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-black px-3 py-6 text-white sm:px-6">
-      <audio ref={audioRef} preload="auto" />
-
       {/* Top Studio Controls */}
       {!cleanMode && (
         <div className="mb-4 flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-800 bg-neutral-950/90 px-4 py-3 backdrop-blur-md">
@@ -186,7 +241,7 @@ export default function VideoStudioPlayer() {
             </Link>
             <div>
               <p className="text-xs font-bold text-yellow-400 sm:text-sm">
-                60s TikTok Motion Player (Voiceover)
+                TikTok 9:16 Kinetic Player (Zero-Delay Sync)
               </p>
               <p className="text-[11px] text-neutral-400">
                 Space: Play/Pause • M: Mute • R: Restart • H: Hide UI
@@ -215,7 +270,11 @@ export default function VideoStudioPlayer() {
 
             <button
               type="button"
-              onClick={switchLang}
+              onClick={() => {
+                stopActiveAudio();
+                setLang((l) => (l === "id" ? "en" : "id"));
+                setSceneTime(0);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-800 bg-black px-3 py-1.5 text-xs font-medium text-white transition hover:border-yellow-400 hover:text-yellow-400"
             >
               <Languages className="h-3.5 w-3.5 text-yellow-400" />
@@ -256,17 +315,16 @@ export default function VideoStudioPlayer() {
 
       {/* 9:16 TikTok Stage */}
       <div
-        className={`bg-grid-pattern relative flex flex-col justify-between overflow-hidden rounded-3xl border border-neutral-800 bg-black shadow-[0_0_80px_-20px_rgba(250,204,21,0.18)] transition-all duration-500 ${
+        className={`bg-grid-pattern relative flex flex-col justify-between overflow-hidden rounded-3xl border border-neutral-800 bg-black shadow-[0_0_90px_-24px_rgba(250,204,21,0.22)] transition-all duration-500 ${
           isPortrait
             ? "aspect-[9/16] w-full max-w-[400px] p-6 sm:p-7"
             : "aspect-video w-full max-w-5xl p-7 sm:p-12"
         }`}
       >
-        {/* Ambient Subtle Glow */}
-        <div className="motion-glow pointer-events-none absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-yellow-400/10 blur-3xl" />
+        <div className="motion-glow pointer-events-none absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-yellow-400/12 blur-3xl" />
 
-        {/* Click-to-Play Overlay at t=0 so browser allows voiceover immediately */}
-        {!playing && elapsed === 0 && (
+        {/* Tap to Start Overlay */}
+        {!playing && totalElapsed === 0 && !finished && (
           <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/75 p-6 text-center backdrop-blur-sm">
             <button
               type="button"
@@ -274,25 +332,44 @@ export default function VideoStudioPlayer() {
               className="inline-flex items-center gap-2.5 rounded-full bg-white px-6 py-3.5 text-sm font-bold text-black shadow-2xl transition-all duration-200 hover:scale-105 hover:bg-yellow-400 active:scale-95"
             >
               <Play className="h-4 w-4 fill-black" />
-              <span>
-                {lang === "id" ? "Putar Video 60s + Suara" : "Play 60s Video + Voice"}
-              </span>
+              <span>{lang === "id" ? "Putar Video + Suara" : "Play Video + Voice"}</span>
             </button>
             <p className="mt-3 text-xs text-neutral-400">
-              {aspect} • {lang === "id" ? "Suara Neural Bahasa Indonesia" : "English Neural Voice"}
+              {aspect} • {Math.round(totalDuration)}s •{" "}
+              {lang === "id" ? "Suara Penuh Semangat" : "Energetic Voiceover"}
             </p>
           </div>
         )}
 
-        {/* Top Scene Header */}
+        {/* Top Scene Header + Live Equalizer */}
         <div className="relative z-10 flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-800 bg-neutral-950/90 px-3 py-1 font-mono text-[11px] font-medium text-neutral-300">
             <Sparkles className="h-3 w-3 text-yellow-400" />
             <span>{currentScene.label[lang]}</span>
           </span>
-          <span className="font-mono text-xs text-neutral-400">
-            {elapsed.toFixed(1)}s / {TOTAL_DURATION}s
-          </span>
+
+          <div className="flex items-center gap-2.5">
+            {playing && !muted && (
+              <div className="flex h-3.5 items-end gap-0.5" aria-hidden="true">
+                <span className="eq-bar w-0.5 h-3 rounded-full bg-yellow-400" />
+                <span
+                  className="eq-bar w-0.5 h-3.5 rounded-full bg-yellow-400"
+                  style={{ animationDelay: "140ms" }}
+                />
+                <span
+                  className="eq-bar w-0.5 h-2.5 rounded-full bg-yellow-400"
+                  style={{ animationDelay: "280ms" }}
+                />
+                <span
+                  className="eq-bar w-0.5 h-3.5 rounded-full bg-yellow-400"
+                  style={{ animationDelay: "90ms" }}
+                />
+              </div>
+            )}
+            <span className="font-mono text-xs text-neutral-400">
+              {totalElapsed.toFixed(1)}s / {Math.round(totalDuration)}s
+            </span>
+          </div>
         </div>
 
         {/* Animated Scene Content */}
@@ -302,47 +379,62 @@ export default function VideoStudioPlayer() {
         >
           {currentScene.id === 0 && (
             <div className="space-y-4">
-              <p
-                className="motion-rise text-xs font-bold uppercase tracking-widest text-neutral-400"
-                style={{ animationDelay: "0ms" }}
-              >
+              <p className="motion-rise text-xs font-bold uppercase tracking-widest text-neutral-400">
                 {lang === "id" ? "Masalah Developer Roblox" : "Common Roblox AI Problem"}
               </p>
-              <h1
-                className={`motion-rise font-extrabold leading-tight text-white ${
+
+              <KineticHeadline
+                progress={sceneProgress}
+                className={`font-extrabold leading-tight ${
                   isPortrait ? "text-2xl" : "text-4xl sm:text-5xl"
                 }`}
-                style={{ animationDelay: "120ms" }}
-              >
-                {lang === "id" ? (
-                  <>
-                    AI ngedit Roblox Studio sering{" "}
-                    <Highlight>naruh script sembarangan</Highlight>?
-                  </>
-                ) : (
-                  <>
-                    Tired of AI <Highlight>scattering scripts randomly</Highlight> in Studio?
-                  </>
-                )}
-              </h1>
+                words={
+                  lang === "id"
+                    ? [
+                        { text: "AI" },
+                        { text: "ngedit" },
+                        { text: "Roblox" },
+                        { text: "Studio" },
+                        { text: "sering" },
+                        { text: "naruh", highlight: true },
+                        { text: "script", highlight: true },
+                        { text: "ngasal?", highlight: true },
+                      ]
+                    : [
+                        { text: "Tired" },
+                        { text: "of" },
+                        { text: "AI" },
+                        { text: "scattering", highlight: true },
+                        { text: "scripts", highlight: true },
+                        { text: "everywhere", highlight: true },
+                        { text: "in" },
+                        { text: "Studio?" },
+                      ]
+                }
+              />
+
               <div
-                className="motion-slide-right space-y-2 rounded-2xl border border-neutral-800 bg-neutral-950/90 p-4 text-xs text-neutral-300 sm:text-sm"
-                style={{ animationDelay: "280ms" }}
+                className="motion-slide-right space-y-2.5 rounded-2xl border border-neutral-800 bg-neutral-950/90 p-4 text-xs text-neutral-200 sm:text-sm"
+                style={{ animationDelay: "220ms" }}
               >
                 <p>
                   {lang === "id"
                     ? "• Script nyasar ke Workspace & StarterGui"
-                    : "• Scripts scattered inside Workspace & StarterGui"}
+                    : "• Scripts dumped inside Workspace & StarterGui"}
                 </p>
-                <p>
+                <p
+                  className={`transition-all duration-500 ${
+                    sceneProgress > 0.35 ? "opacity-100 translate-x-0" : "opacity-25 -translate-x-2"
+                  }`}
+                >
                   {lang === "id" ? (
                     <>
-                      • Semua asset ditaruh di ReplicatedStorage →{" "}
-                      <Highlight>gampang dicuri exploiter</Highlight>
+                      • Semua asset di ReplicatedStorage →{" "}
+                      <Highlight>gampang dicolong exploiter</Highlight>
                     </>
                   ) : (
                     <>
-                      • All assets dumped in ReplicatedStorage →{" "}
+                      • Assets left in ReplicatedStorage →{" "}
                       <Highlight>easy for exploiters to steal</Highlight>
                     </>
                   )}
@@ -353,22 +445,38 @@ export default function VideoStudioPlayer() {
 
           {currentScene.id === 1 && (
             <div className="space-y-4">
-              <p
-                className="motion-rise font-mono text-xs text-neutral-400"
-                style={{ animationDelay: "0ms" }}
-              >
+              <p className="motion-rise font-mono text-xs text-neutral-400">
                 roblox-dev-skills.vercel.app
               </p>
-              <h2
-                className={`motion-rise font-extrabold leading-tight text-yellow-400 ${
+
+              <KineticHeadline
+                progress={sceneProgress}
+                className={`font-extrabold leading-tight ${
                   isPortrait ? "text-2xl" : "text-4xl sm:text-5xl"
                 }`}
-                style={{ animationDelay: "120ms" }}
-              >
-                {lang === "id"
-                  ? "3 AI Skill Baku untuk Roblox Studio"
-                  : "3 Strict AI Skills for Roblox Studio"}
-              </h2>
+                words={
+                  lang === "id"
+                    ? [
+                        { text: "Kenalin:" },
+                        { text: "3", highlight: true },
+                        { text: "AI", highlight: true },
+                        { text: "Skill", highlight: true },
+                        { text: "Baku", highlight: true },
+                        { text: "Roblox" },
+                        { text: "Studio!" },
+                      ]
+                    : [
+                        { text: "Meet" },
+                        { text: "3", highlight: true },
+                        { text: "Strict", highlight: true },
+                        { text: "AI", highlight: true },
+                        { text: "Skills", highlight: true },
+                        { text: "for" },
+                        { text: "Studio!" },
+                      ]
+                }
+              />
+
               <div className="space-y-2.5">
                 {[
                   {
@@ -376,8 +484,8 @@ export default function VideoStudioPlayer() {
                     desc:
                       lang === "id"
                         ? "Struktur folder baku & anti-dump asset"
-                        : "Strict DataModel hierarchy & asset vault",
-                    delay: "240ms",
+                        : "Strict DataModel layout & asset vault",
+                    at: 0.15,
                   },
                   {
                     name: "2. roblox-luau-const",
@@ -385,7 +493,7 @@ export default function VideoStudioPlayer() {
                       lang === "id"
                         ? "Standar Luau modern: const vs local"
                         : "Modern strict Luau: const vs local",
-                    delay: "380ms",
+                    at: 0.38,
                   },
                   {
                     name: "3. roblox-remote-security",
@@ -393,136 +501,173 @@ export default function VideoStudioPlayer() {
                       lang === "id"
                         ? "Validasi RemoteEvent anti-exploit"
                         : "Server-authoritative RemoteEvent security",
-                    delay: "520ms",
+                    at: 0.6,
                   },
-                ].map((item) => (
-                  <div
-                    key={item.name}
-                    className="motion-slide-right rounded-2xl border border-neutral-800 bg-neutral-950/90 px-4 py-3"
-                    style={{ animationDelay: item.delay }}
-                  >
-                    <p className="font-mono text-xs font-bold text-yellow-400 sm:text-sm">
-                      {item.name}
-                    </p>
-                    <p className="mt-0.5 text-xs text-neutral-300">{item.desc}</p>
-                  </div>
-                ))}
+                ].map((item) => {
+                  const visible = sceneProgress >= item.at;
+                  return (
+                    <div
+                      key={item.name}
+                      className={`rounded-2xl border px-4 py-3 transition-all duration-400 ease-out ${
+                        visible
+                          ? "translate-x-0 border-neutral-700 bg-neutral-950/95 opacity-100 scale-100"
+                          : "-translate-x-4 border-neutral-900 bg-neutral-950/40 opacity-20 scale-95"
+                      }`}
+                    >
+                      <p className="font-mono text-xs font-bold text-yellow-400 sm:text-sm">
+                        {item.name}
+                      </p>
+                      <p className="mt-0.5 text-xs text-neutral-300">{item.desc}</p>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {currentScene.id === 2 && (
             <div className="space-y-3.5">
-              <div
-                className="motion-rise flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-yellow-400"
-                style={{ animationDelay: "0ms" }}
-              >
+              <div className="motion-rise flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-yellow-400">
                 <FolderTree className="h-4 w-4" />
-                <span>
-                  {lang === "id" ? "Struktur & Alur Anti-Dump" : "Layout & Anti-Dump Flow"}
-                </span>
+                <span>{lang === "id" ? "Struktur Rapi & Vault" : "Clean Layout & Vault"}</span>
               </div>
 
-              <h2
-                className={`motion-rise font-extrabold leading-snug text-white ${
-                  isPortrait ? "text-xl" : "text-3xl"
-                }`}
-                style={{ animationDelay: "110ms" }}
-              >
-                {lang === "id" ? (
-                  <>
-                    Asset aman di <Highlight>ServerStorage</Highlight>, dipanggil hanya saat{" "}
-                    <Highlight>dibutuhkan</Highlight>
-                  </>
-                ) : (
-                  <>
-                    Assets locked in <Highlight>ServerStorage</Highlight>, streamed only{" "}
-                    <Highlight>on demand</Highlight>
-                  </>
-                )}
-              </h2>
+              <KineticHeadline
+                progress={sceneProgress}
+                className={`font-extrabold leading-snug ${isPortrait ? "text-xl" : "text-3xl"}`}
+                words={
+                  lang === "id"
+                    ? [
+                        { text: "Asset" },
+                        { text: "dikunci" },
+                        { text: "di" },
+                        { text: "ServerStorage,", highlight: true },
+                        { text: "muncul" },
+                        { text: "saat" },
+                        { text: "dipanggil!", highlight: true },
+                      ]
+                    : [
+                        { text: "Master" },
+                        { text: "assets" },
+                        { text: "locked" },
+                        { text: "in" },
+                        { text: "ServerStorage,", highlight: true },
+                        { text: "streamed" },
+                        { text: "on", highlight: true },
+                        { text: "demand!", highlight: true },
+                      ]
+                }
+              />
 
-              <div
-                className="motion-rise space-y-2 rounded-2xl border border-neutral-800 bg-neutral-950 p-3.5 font-mono text-[11px] sm:p-4 sm:text-xs"
-                style={{ animationDelay: "260ms" }}
-              >
-                <p className="font-semibold text-yellow-400">
-                  ServerStorage.Assets → Master Vault
-                </p>
-                <p className="text-neutral-300">
-                  ServerScriptService.Service → Main, AssetLoaderService
-                </p>
-                <p className="font-semibold text-yellow-400">
-                  ReplicatedStorage.Controllers → ShopController, IndexController
-                </p>
-                <p className="text-neutral-300">
-                  StarterGui.HUD.Frames.Center → Shop, Index + PartGUI
-                </p>
+              <div className="space-y-2 rounded-2xl border border-neutral-800 bg-neutral-950 p-3.5 font-mono text-[11px] sm:p-4 sm:text-xs">
+                {[
+                  { text: "ServerStorage.Assets → Master Vault", yellow: true, at: 0.1 },
+                  {
+                    text: "ServerScriptService.Service → Main, AssetLoaderService",
+                    yellow: false,
+                    at: 0.3,
+                  },
+                  {
+                    text: "ReplicatedStorage.Controllers → ShopController, IndexController",
+                    yellow: true,
+                    at: 0.5,
+                  },
+                  {
+                    text: "StarterGui.HUD.Frames.Center → Shop, Index + PartGUI",
+                    yellow: false,
+                    at: 0.68,
+                  },
+                ].map((line) => (
+                  <p
+                    key={line.text}
+                    className={`transition-all duration-300 ${
+                      sceneProgress >= line.at ? "translate-x-0 opacity-100" : "translate-x-3 opacity-20"
+                    } ${line.yellow ? "font-semibold text-yellow-400" : "text-neutral-300"}`}
+                  >
+                    {line.text}
+                  </p>
+                ))}
               </div>
             </div>
           )}
 
           {currentScene.id === 3 && (
             <div className="space-y-3.5">
-              <div
-                className="motion-rise flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-yellow-400"
-                style={{ animationDelay: "0ms" }}
-              >
+              <div className="motion-rise flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-yellow-400">
                 <Code2 className="h-4 w-4" />
                 <span>
-                  {lang === "id"
-                    ? "Luau const/local & Remote Aman"
-                    : "Luau const/local & Safe Remotes"}
+                  {lang === "id" ? "Luau Modern & Remote Aman" : "Modern Luau & Safe Remotes"}
                 </span>
               </div>
 
-              <h2
-                className={`motion-rise font-extrabold leading-snug text-white ${
-                  isPortrait ? "text-xl" : "text-3xl"
-                }`}
-                style={{ animationDelay: "110ms" }}
-              >
-                {lang === "id" ? (
-                  <>
-                    Pakai <Highlight>const</Highlight> untuk tetap,{" "}
-                    <Highlight>local</Highlight> untuk berubah
-                  </>
-                ) : (
-                  <>
-                    Use <Highlight>const</Highlight> for fixed, <Highlight>local</Highlight>{" "}
-                    for mutable state
-                  </>
-                )}
-              </h2>
+              <KineticHeadline
+                progress={sceneProgress}
+                className={`font-extrabold leading-snug ${isPortrait ? "text-xl" : "text-3xl"}`}
+                words={
+                  lang === "id"
+                    ? [
+                        { text: "Pakai" },
+                        { text: "const", highlight: true },
+                        { text: "untuk" },
+                        { text: "tetap," },
+                        { text: "local", highlight: true },
+                        { text: "untuk" },
+                        { text: "berubah!" },
+                      ]
+                    : [
+                        { text: "Use" },
+                        { text: "const", highlight: true },
+                        { text: "for" },
+                        { text: "fixed," },
+                        { text: "local", highlight: true },
+                        { text: "for" },
+                        { text: "state!" },
+                      ]
+                }
+              />
 
-              <div
-                className="motion-slide-right rounded-2xl border border-neutral-800 bg-neutral-950 p-3.5 font-mono text-[11px] leading-relaxed sm:p-4 sm:text-xs"
-                style={{ animationDelay: "250ms" }}
-              >
-                <p className="text-yellow-400">
+              <div className="space-y-1 rounded-2xl border border-neutral-800 bg-neutral-950 p-3.5 font-mono text-[11px] leading-relaxed sm:p-4 sm:text-xs">
+                <p
+                  className={`text-yellow-400 transition-opacity duration-300 ${
+                    sceneProgress >= 0.12 ? "opacity-100" : "opacity-20"
+                  }`}
+                >
                   const Players = game:GetService(&quot;Players&quot;)
                 </p>
-                <p className="text-yellow-400">
+                <p
+                  className={`text-yellow-400 transition-opacity duration-300 ${
+                    sceneProgress >= 0.28 ? "opacity-100" : "opacity-20"
+                  }`}
+                >
                   const CONFIG = table.freeze(&#123; Price = 100 &#125;)
                 </p>
-                <p className="text-neutral-300">local isOpen: boolean = false</p>
+                <p
+                  className={`text-neutral-300 transition-opacity duration-300 ${
+                    sceneProgress >= 0.44 ? "opacity-100" : "opacity-20"
+                  }`}
+                >
+                  local isOpen: boolean = false
+                </p>
               </div>
 
               <div
-                className="motion-slide-right flex items-start gap-2.5 rounded-2xl border border-neutral-800 bg-neutral-950 p-3.5 text-xs text-neutral-200"
-                style={{ animationDelay: "410ms" }}
+                className={`flex items-start gap-2.5 rounded-2xl border border-neutral-800 bg-neutral-950 p-3.5 text-xs text-neutral-200 transition-all duration-400 ${
+                  sceneProgress >= 0.55
+                    ? "translate-y-0 opacity-100"
+                    : "translate-y-3 opacity-20"
+                }`}
               >
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-yellow-400" />
                 <span>
                   {lang === "id" ? (
                     <>
                       <Highlight>RemoteValidator</Highlight> cek input{" "}
-                      <Highlight>unknown</Highlight>, tolak NaN, dan wajib rate-limit di server.
+                      <Highlight>unknown</Highlight>, blokir NaN, dan wajib rate-limit!
                     </>
                   ) : (
                     <>
                       <Highlight>RemoteValidator</Highlight> checks{" "}
-                      <Highlight>unknown</Highlight> inputs, blocks NaN, and rate-limits on server.
+                      <Highlight>unknown</Highlight> inputs, blocks NaN, and rate-limits!
                     </>
                   )}
                 </span>
@@ -532,85 +677,92 @@ export default function VideoStudioPlayer() {
 
           {currentScene.id === 4 && (
             <div className="space-y-3.5">
-              <div
-                className="motion-rise flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-yellow-400"
-                style={{ animationDelay: "0ms" }}
-              >
+              <div className="motion-rise flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-yellow-400">
                 <Terminal className="h-4 w-4" />
-                <span>
-                  {lang === "id" ? "Cara Pasang Skill (3 Langkah)" : "How to Install (3 Steps)"}
-                </span>
+                <span>{lang === "id" ? "Cara Pasang (10 Detik)" : "Install in 10 Seconds"}</span>
               </div>
 
-              <h2
-                className={`motion-rise font-extrabold leading-snug text-white ${
-                  isPortrait ? "text-xl" : "text-3xl"
-                }`}
-                style={{ animationDelay: "100ms" }}
-              >
-                {lang === "id" ? (
-                  <>
-                    Pasang dalam <Highlight>10 Detik</Highlight> ke AI Agent Kamu
-                  </>
-                ) : (
-                  <>
-                    Install in <Highlight>10 Seconds</Highlight> Into Your AI Agent
-                  </>
-                )}
-              </h2>
+              <KineticHeadline
+                progress={sceneProgress}
+                className={`font-extrabold leading-snug ${isPortrait ? "text-xl" : "text-3xl"}`}
+                words={
+                  lang === "id"
+                    ? [
+                        { text: "Pasang" },
+                        { text: "ke" },
+                        { text: "AI" },
+                        { text: "Agent" },
+                        { text: "gampang", highlight: true },
+                        { text: "banget!", highlight: true },
+                      ]
+                    : [
+                        { text: "Setup" },
+                        { text: "takes" },
+                        { text: "literally" },
+                        { text: "ten", highlight: true },
+                        { text: "seconds!", highlight: true },
+                      ]
+                }
+              />
 
               <div className="space-y-2.5 text-xs sm:text-sm">
-                <div
-                  className="motion-slide-right rounded-2xl border border-neutral-800 bg-neutral-950 p-3"
-                  style={{ animationDelay: "220ms" }}
-                >
-                  <p className="font-bold text-yellow-400">
-                    {lang === "id"
-                      ? "Langkah 1 — Aktifkan MCP di Studio"
-                      : "Step 1 — Enable Studio MCP"}
-                  </p>
-                  <p className="mt-0.5 text-xs text-neutral-300">
-                    Assistant → … → Manage MCP Servers → Enable Studio as MCP server
-                  </p>
-                </div>
-
-                <div
-                  className="motion-slide-right rounded-2xl border border-neutral-800 bg-neutral-950 p-3"
-                  style={{ animationDelay: "360ms" }}
-                >
-                  <p className="font-bold text-yellow-400">
-                    {lang === "id"
-                      ? "Langkah 2 — Jalankan Command Ini"
-                      : "Step 2 — Run Install Command"}
-                  </p>
-                  <code className="mt-1 block break-all rounded-lg bg-black px-2.5 py-1.5 text-[11px] font-semibold text-yellow-400">
-                    npx skills add jamorant404/roblox-dev-skills
-                  </code>
-                </div>
-
-                <div
-                  className="motion-slide-right rounded-2xl border border-neutral-800 bg-neutral-950 p-3"
-                  style={{ animationDelay: "500ms" }}
-                >
-                  <p className="font-bold text-yellow-400">
-                    {lang === "id" ? "Langkah 3 — Suruh AI Edit Studio" : "Step 3 — Prompt Your AI"}
-                  </p>
-                  <p className="mt-0.5 text-xs text-neutral-300">
-                    {lang === "id"
-                      ? "AI otomatis ikut struktur rapi, anti-dump, dan const/local!"
-                      : "AI automatically follows clean folders, anti-dump, and const/local!"}
-                  </p>
-                </div>
+                {[
+                  {
+                    title:
+                      lang === "id"
+                        ? "1. Aktifkan MCP di Studio"
+                        : "1. Enable Studio MCP",
+                    body: "Assistant → … → Manage MCP Servers → Enable",
+                    code: false,
+                    at: 0.15,
+                  },
+                  {
+                    title:
+                      lang === "id"
+                        ? "2. Jalankan Command Ini"
+                        : "2. Run Install Command",
+                    body: "npx skills add jamorant404/roblox-dev-skills",
+                    code: true,
+                    at: 0.42,
+                  },
+                  {
+                    title:
+                      lang === "id"
+                        ? "3. Suruh AI Edit Studio!"
+                        : "3. Prompt Your AI!",
+                    body:
+                      lang === "id"
+                        ? "AI otomatis ikut struktur rapi & anti-exploit."
+                        : "AI follows clean folders & anti-exploit rules.",
+                    code: false,
+                    at: 0.7,
+                  },
+                ].map((step) => (
+                  <div
+                    key={step.title}
+                    className={`rounded-2xl border p-3 transition-all duration-400 ${
+                      sceneProgress >= step.at
+                        ? "translate-x-0 border-neutral-700 bg-neutral-950 opacity-100"
+                        : "-translate-x-3 border-neutral-900 bg-neutral-950/40 opacity-25"
+                    }`}
+                  >
+                    <p className="font-bold text-yellow-400">{step.title}</p>
+                    {step.code ? (
+                      <code className="mt-1 block break-all rounded-lg bg-black px-2.5 py-1.5 text-[11px] font-semibold text-yellow-400">
+                        {step.body}
+                      </code>
+                    ) : (
+                      <p className="mt-0.5 text-xs text-neutral-300">{step.body}</p>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
           {currentScene.id === 5 && (
             <div className="space-y-4 text-center">
-              <div
-                className="motion-rise mx-auto inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-yellow-400"
-                style={{ animationDelay: "0ms" }}
-              >
+              <div className="motion-rise mx-auto inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-yellow-400">
                 <CheckCircle2 className="h-4 w-4" />
                 <span>{lang === "id" ? "Gratis & Open Source" : "Free & Open Source"}</span>
               </div>
@@ -619,14 +771,13 @@ export default function VideoStudioPlayer() {
                 className={`motion-rise font-extrabold leading-tight text-yellow-400 ${
                   isPortrait ? "text-3xl" : "text-4xl sm:text-5xl"
                 }`}
-                style={{ animationDelay: "130ms" }}
               >
                 {lang === "id" ? "Coba Sekarang!" : "Try It Now!"}
               </h2>
 
               <div
                 className="motion-rise mx-auto max-w-md space-y-2 rounded-2xl border border-neutral-800 bg-neutral-950 p-4"
-                style={{ animationDelay: "280ms" }}
+                style={{ animationDelay: "140ms" }}
               >
                 <p className="font-mono text-sm font-bold text-white">
                   roblox-dev-skills.vercel.app
@@ -638,12 +789,12 @@ export default function VideoStudioPlayer() {
 
               <p
                 className="motion-rise inline-flex items-center justify-center gap-1.5 text-xs text-neutral-300"
-                style={{ animationDelay: "420ms" }}
+                style={{ animationDelay: "260ms" }}
               >
                 <span>
                   {lang === "id"
-                    ? "Save & share ke sesama dev Roblox!"
-                    : "Save & share with fellow Roblox devs!"}
+                    ? "Save & share ke temen dev Roblox kamu!"
+                    : "Save & share with your Roblox dev squad!"}
                 </span>
                 <ArrowRight className="h-3.5 w-3.5 text-yellow-400" />
               </p>
@@ -655,13 +806,13 @@ export default function VideoStudioPlayer() {
         <div className="relative z-10 space-y-2">
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-900">
             <div
-              className="h-full rounded-full bg-yellow-400 transition-[width] duration-100 ease-linear"
+              className="h-full rounded-full bg-yellow-400 transition-[width] duration-75 ease-linear"
               style={{ width: `${progressPct}%` }}
             />
           </div>
           <div className="flex items-center justify-between text-[10px] text-neutral-500">
             <span>@jamorant404</span>
-            <span>60s TikTok • 9:16</span>
+            <span>TikTok • 9:16</span>
           </div>
         </div>
       </div>
@@ -684,7 +835,7 @@ export default function VideoStudioPlayer() {
                 ) : (
                   <>
                     <Play className="h-3.5 w-3.5" />
-                    <span>Play</span>
+                    <span>{finished ? "Replay" : "Play"}</span>
                   </>
                 )}
               </button>
@@ -699,13 +850,13 @@ export default function VideoStudioPlayer() {
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {SCENES.map((scene) => {
+              {SCENES.map((scene, idx) => {
                 const active = scene.id === currentScene.id;
                 return (
                   <button
                     key={scene.id}
                     type="button"
-                    onClick={() => jumpToScene(scene.start)}
+                    onClick={() => jumpToScene(idx)}
                     className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
                       active
                         ? "border-yellow-400 bg-neutral-900 font-semibold text-yellow-400"
