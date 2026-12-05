@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const VOICE_ID = process.env.ELEVENLABS_VOICE_ID || "arwfiAiEfIHHZCwcYYx2";
+const VOICE_ID = process.env.ELEVENLABS_VOICE_ID || "TX3LPaxmHKxFdv7VOQHJ"; // Liam (premade young energetic voice)
 const API_KEY = process.env.ELEVENLABS_API_KEY;
 
 if (!API_KEY) {
